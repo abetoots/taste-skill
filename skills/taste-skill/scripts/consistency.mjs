@@ -3627,8 +3627,9 @@ else {
   // index.html keeps .taste-skill/consistency; about.html gets .taste-skill/consistency-about, so it never wipes index's crops
   outDir = resolve(OUT || join(dirname(file), '.taste-skill', basename(file) === 'index.html' ? 'consistency' : 'consistency-' + slug(basename(file, extname(file)))));
 }
+// local patch: every run writes a fresh folder under the base, so nothing is ever swept or deleted
+outDir = join(outDir, 'run-' + Date.now().toString(36) + '-' + process.pid);
 mkdirSync(outDir, { recursive: true });
-for (const f of readdirSync(outDir)) if (/^(sweep-)?\d{3,4}-.+\.jpg$/.test(f)) unlinkSync(join(outDir, f));
 
 // ---------------------------------------------------------------- our own Chrome: own profile, stopped by its own PID
 function findChrome() {

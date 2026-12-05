@@ -321,10 +321,11 @@ async function cmdShoot(a) {
   if (a.url && a.url !== true) { const rel = String(a.url).replace(/^\/+/, ''); moments = [{ id: path.basename(rel, '.html'), demo: rel, states: { start: { see: true, wait: 400 }, middle: { see: true, wait: 400 }, end: { see: true, wait: 900 } } }]; }
   if (!moments.length) die('shoot: no moment matches --only');
   fs.mkdirSync(out, { recursive: true });
+  const profileIsNew = !fs.existsSync(profile); // local patch: only a folder made in this run may lose its port file
   fs.mkdirSync(profile, { recursive: true });
   const srv = await server(port);
   const portFile = path.join(profile, 'DevToolsActivePort');
-  try { fs.rmSync(portFile); } catch { /* none */ }
+  if (profileIsNew) try { fs.rmSync(portFile); } catch { /* none */ }
   const W0 = widths[0], H0 = W0 < 600 ? 844 : 900;
   const child = spawn(findChrome(), ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--hide-scrollbars', '--mute-audio', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',

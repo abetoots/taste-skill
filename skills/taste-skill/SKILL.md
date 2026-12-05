@@ -9,6 +9,7 @@ description: >-
   restyle, polish or review a landing page, company, product, shop, cafe, hotel, studio, SaaS, AI,
   developer-tool or game site, in any stack (HTML/CSS, React, Next.js, Vue, Svelte, Astro,
   Tailwind), or when the user says a page looks generic, templated or "AI-made".
+disable-model-invocation: true
 ---
 
 # tasteskill 2.5

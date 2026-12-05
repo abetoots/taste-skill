@@ -364,11 +364,11 @@ if (!/^https?:/.test(target)) {
   srvObj = await serve(dir);
   url = `http://127.0.0.1:${srvObj.port}/` + rel.split(path.sep).map(encodeURIComponent).join('/') + (isDir && rel ? '/' : '');
 }
-// a fresh profile folder per run (a reused one can still be locked by the Chrome just closed); removed once Chrome has exited
+// a fresh profile folder per run (a reused one can still be locked by the Chrome just closed); left in place (printed at the end)
 // default profile folder: --profile, else $TASTE_SKILL_TMP/chrome/perf, else a folder under the system temp dir
 const profileBase = path.resolve(profileArg || (process.env.TASTE_SKILL_TMP ? path.join(process.env.TASTE_SKILL_TMP, 'chrome', 'perf') : path.join(os.tmpdir(), 'taste-skill-perf')));
 fs.mkdirSync(profileBase, { recursive: true });
-for (const d of fs.readdirSync(profileBase)) if (/^run-\d+$/.test(d)) { try { fs.rmSync(path.join(profileBase, d), { recursive: true, force: true }); } catch { /* another run, or locked */ } }
+// local patch: nothing is deleted (no sweep of other run-* folders, which may belong to a live run or the user; this run's own folder stays too)
 const profile = path.join(profileBase, 'run-' + process.pid);
 fs.mkdirSync(profile, { recursive: true });
 const portFile = path.join(profile, 'DevToolsActivePort');
@@ -411,7 +411,7 @@ try {
 } finally {
   clearTimeout(guard); kill(); if (srvObj) srvObj.srv.close();
   await Promise.race([exited, sleep(4000)]);
-  for (let i = 0; i < 8; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { await sleep(500); } }
+  console.error('chrome profile left in ' + profile); // local patch: never delete recursively; remove it yourself
 }
 loadAfter = await hostLoad(800);
 const load = Math.max(loadBefore, loadAfter);

@@ -492,9 +492,12 @@ async function measureCmd() {
   noCrop = true;
   const { spawn, execFileSync } = await import('node:child_process');
   const idx = loadIndex();
-  // default Chrome profile folder: --profile, else $TASTE_SKILL_TMP/chrome/<tool>-<pid>, else a fresh folder under the system temp dir
-  const defaultProfile = () => process.env.TASTE_SKILL_TMP ? path.join(process.env.TASTE_SKILL_TMP, 'chrome', 'icons-' + process.pid) : path.join(os.tmpdir(), 'taste-skill-icons-' + process.pid);
-  const profile = path.resolve(opt('profile', defaultProfile()));
+  // Chrome profile: always a fresh folder this run creates, inside --profile (a parent folder, never deleted or reused),
+  // else $TASTE_SKILL_TMP/chrome, else the system temp dir; left in place
+  const defaultBase = () => process.env.TASTE_SKILL_TMP ? path.join(process.env.TASTE_SKILL_TMP, 'chrome') : path.join(os.tmpdir(), 'taste-skill-icons');
+  const profileBase = path.resolve(opt('profile', defaultBase()));
+  fs.mkdirSync(profileBase, { recursive: true });
+  const profile = fs.mkdtempSync(path.join(profileBase, 'icons-'));
   const chromePath = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && fs.existsSync(p));
   if (!chromePath) { console.error('icons: no Chrome found (set CHROME_PATH)'); process.exit(1); }
   const seen = new Set(), items = [];
@@ -506,8 +509,6 @@ async function measureCmd() {
     const vb = (r.svg.match(/viewBox="([^"]+)"/) || [])[1];
     items.push({ key: a.icon, svg: r.svg.replace(/viewBox="[^"]+"/, `viewBox="${vb}"`), vb: vb.split(/\s+/).map(Number), x, y });
   }
-  fs.rmSync(profile, { recursive: true, force: true });
-  fs.mkdirSync(profile, { recursive: true });
   const child = spawn(chromePath, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
   const killChrome = () => { try { if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); else child.kill('SIGKILL'); } catch {} };
   try {

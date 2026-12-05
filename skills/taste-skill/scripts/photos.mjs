@@ -693,6 +693,7 @@ async function fetchCmd() {
     if (p.weak) { failed.push(id + ': never dealt' + (p.why ? ' (' + p.why + ')' : '')); continue; }
     const isHero = hero.has(id);
     let files = [], names = [], srcName, srcW;
+    const made = new Set(); // files this run wrote: the only ones it may delete
     try {
       if (p.files) {
         // a file of the library: copied, no download. The hero gets every size, any other photograph its 1200 (and the largest with --big)
@@ -704,6 +705,7 @@ async function fetchCmd() {
         use = [...new Map(use.map((f) => [f.w, f])).values()].sort((x, y) => x.w - y.w);
         for (const f of use) {
           const name = 'photo-' + id + '-' + f.w + path.extname(f.file);
+          if (!fs.existsSync(path.join(dir, name))) made.add(name); // local patch: a file that existed before is never deleted
           fs.copyFileSync(path.join(LIB_DIR, f.file), path.join(dir, name));
           files.push({ file: name, w: f.w, kb: Math.round(fs.statSync(path.join(dir, name)).size / 1024) });
         }
@@ -716,6 +718,7 @@ async function fetchCmd() {
           if (webp) buf = webp;
           const ext = webp ? '.webp' : '.jpg';
           const file = w === big ? 'photo-' + id + ext : 'photo-' + id + '-' + w + ext;
+          if (!fs.existsSync(path.join(dir, file))) made.add(file); // local patch: a file that existed before is never deleted
           fs.writeFileSync(path.join(dir, file), buf);
           files.push({ file, w, kb: Math.round(buf.length / 1024) });
           if (p.source === 'commons') await sleep(700); // Commons answers 429 to quick runs
@@ -725,7 +728,7 @@ async function fetchCmd() {
     // weight caps (PH-27): a file over the cap (hero 400 KB, any other 250 KB) is left out of the srcset and deleted, unless every file is over
     const capKb = isHero ? 400 : 250, dropped = [];
     if (files.some((f) => f.kb <= capKb)) {
-      for (const f of files.filter((x) => x.kb > capKb)) { fs.rmSync(path.join(dir, f.file), { force: true }); dropped.push(f); }
+      for (const f of files.filter((x) => x.kb > capKb)) { if (made.has(f.file)) fs.rmSync(path.join(dir, f.file), { force: true }); dropped.push(f); }
       files = files.filter((f) => f.kb <= capKb);
     }
     const src = isHero ? (files.find((f) => f.w >= 1440) || files.at(-1)) : files.at(-1);

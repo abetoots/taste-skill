@@ -16,7 +16,7 @@
   whole screen after it, and a last screen with its bottom on the section's bottom when the section is taller than one
   screen. A section whose top the page cannot scroll to (the last short one) is cut out of the last screen, so its tile
   shows it alone. That is the judge's tile: one section per tile, never the next one peeking in. They go to --tiles,
-  else tiles/ beside --out, as desktop-sec-NN-a.jpg (-b, -c in order down the section) or mobile-sec-NN-a.jpg, with
+  else tiles/ beside --out, in a fresh run-NAME folder per run (earlier runs are left), as run-NAME/desktop-sec-NN-a.jpg (-b, -c in order down the section) or mobile-sec-NN-a.jpg, with
   sections.json (each section's top, its height in screens, its tiles; both views of one page kept, whatever port
   served it). Each tile waits for the screen to settle (fonts
   ready, no picture loading, the boxes still over three reads 300 ms apart, at most 6 s, then 800 ms for canvases and
@@ -241,7 +241,9 @@ async function tilesOf(page, outDir, o) {
   if (!view) return null;
   const out = path.resolve(outDir);
   fs.mkdirSync(out, { recursive: true });
-  for (const f of fs.readdirSync(out)) if (new RegExp(`^${view}-sec-\\d{2,}-[a-z]\\.jpg$`).test(f)) fs.rmSync(path.join(out, f), { force: true });
+  // a fresh folder per run: nothing from an earlier run is deleted or overwritten (sections.json stays in `out`)
+  const runDir = 'run-' + Date.now().toString(36) + '-' + process.pid;
+  fs.mkdirSync(path.join(out, runDir));
   // one pass down the page so lazy images and load-on-view content arrive, then back to the top
   // one screen is exactly o.height (900 at 1440x900, 844 at 390x844: the unit consistency.mjs section-height measures in); a
   // tab that reports another height is put back on it, and a tile is never cut at a different one
@@ -275,7 +277,7 @@ async function tilesOf(page, outDir, o) {
       await page.eval(call(jumpTo, y));
       const at = await page.eval('Math.round(scrollY)');
       await page.eval(call(settleProbe, { max: 6000, tail: 800 }));
-      const file = `${view}-sec-${nn}-${String.fromCharCode(97 + k)}.jpg`;
+      const file = `${runDir}/${view}-sec-${nn}-${String.fromCharCode(97 + k)}.jpg`;
       // clip in page coordinates: from the section's top (or the screen's) to the screen's bottom or the section's end
       const cut = y0 > at + 1 ? Math.round(y0 - at) : 0;
       const clipH = Math.min(info.H - cut, Math.max(1, s.top + s.h - (at + cut)));
@@ -303,9 +305,10 @@ async function tilesOf(page, outDir, o) {
 }
 /* ---------------------------------------------------------------- Chrome */
 const profile = path.resolve(profileArg);
+const profileIsNew = !fs.existsSync(profile); // local patch: only a folder made in this run may lose its port file
 fs.mkdirSync(profile, { recursive: true });
 const portFile = path.join(profile, 'DevToolsActivePort');
-try { fs.rmSync(portFile); } catch { /* none */ }
+if (profileIsNew) try { fs.rmSync(portFile); } catch { /* none */ }
 const child = spawn(findChrome(), ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--mute-audio', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   `--window-size=${W},${VH}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });

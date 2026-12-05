@@ -8,7 +8,7 @@
                                   [--history file.json] [--exclude a,b] [--quiet] [--tech-subject] [--json]
     node scripts/effects.mjs pick --page software --palette light --count 3 --on card [...]   (one kind of slot)
     node scripts/effects.mjs gallery [--palettes file]     write assets/effects/gallery.html and lab.html
-    node scripts/effects.mjs publish [--out publish]       the gallery as one folder: index.html, system.css,
+    node scripts/effects.mjs publish [--out publish]       the gallery as one folder (a fresh run-NAME folder inside --out): index.html, system.css,
                                                            effects/, ui/, components/, objects/ and files.json
                                                            (relative paths only; rerun after the assets change)
     node scripts/effects.mjs serve --port 5230             static server for the taste-skill folder
@@ -272,7 +272,7 @@ async function gallery(a) {
     objects/                        the print core, the scene kit, the photo kit with its photographs
                                     and every object folder
   Demo, lab and readme pages of the parts are left out. files.json lists every file except index.html
-  and shots/. Run it again after the assets change: it starts from a clean copy each time (shots/ stays).
+  and shots/. Run it again after the assets change: each run writes a fresh run-NAME folder inside --out and deletes nothing.
   It writes nothing into assets/.
 */
 const PUBLISH_PARTS = ['system.css', 'effects', 'ui', 'components', 'objects'];
@@ -295,8 +295,11 @@ function walk(dir, base = dir) {
 }
 
 async function publish(a) {
-  const out = path.resolve(a.out && a.out !== true ? a.out : path.join(ROOT, 'publish'));
-  if (out === ROOT || out === path.parse(out).root || out.startsWith(path.join(ROOT, 'assets'))) die(`publish: refusing to write into ${out}`);
+  const base = path.resolve(a.out && a.out !== true ? a.out : path.join(ROOT, 'publish'));
+  if (base === ROOT || base === path.parse(base).root || base.startsWith(path.join(ROOT, 'assets'))) die(`publish: refusing to write into ${base}`);
+  // --out is a parent folder: every run writes a fresh run-* folder of its own and deletes nothing
+  fs.mkdirSync(base, { recursive: true });
+  const out = fs.mkdtempSync(path.join(base, 'run-'));
   const ASSETS = path.join(ROOT, 'assets');
   const idx = JSON.parse(fs.readFileSync(INDEX, 'utf8'));
   for (const e of idx.effects) if (!fs.existsSync(path.join(FX, e.id, 'effect.js'))) die(`publish: index.json lists ${e.id} but ${e.id}/effect.js is missing (run: node scripts/effects.mjs index)`);
@@ -314,9 +317,6 @@ async function publish(a) {
     .replace('/*PRESETS*/', JSON.stringify(PRESETS));
   if (/(href|src)="\.\.\//.test(page)) die('publish: the page still points at ../ outside the assets block');
 
-  fs.mkdirSync(out, { recursive: true });
-  // a fresh copy each time; screenshots in shots/ stay
-  for (const n of ['index.html', 'files.json', ...PUBLISH_PARTS]) fs.rmSync(path.join(out, n), { recursive: true, force: true });
   const files = [];
   const put = (rel, data) => {
     const f = path.join(out, rel);
@@ -412,9 +412,10 @@ async function launch(a) {
   // default Chrome profile folder: --profile, else $TASTE_SKILL_TMP/chrome/<tool>-<pid>, else a fresh folder under the system temp dir
   const defaultProfile = () => process.env.TASTE_SKILL_TMP ? path.join(process.env.TASTE_SKILL_TMP, 'chrome', 'fx-' + process.pid) : path.join(os.tmpdir(), 'taste-skill-fx-' + process.pid);
   const profile = path.resolve(a.profile && a.profile !== true ? a.profile : defaultProfile());
+  const profileIsNew = !fs.existsSync(profile); // local patch: only a folder made in this run may lose its port file
   fs.mkdirSync(profile, { recursive: true });
   const portFile = path.join(profile, 'DevToolsActivePort');
-  try { fs.rmSync(portFile); } catch (_) { /* none */ }
+  if (profileIsNew) try { fs.rmSync(portFile); } catch (_) { /* none */ }
   const w = +(a.w || 1440), h = +(a.h || 900);
   const args = [
     '--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
